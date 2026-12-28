@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>إدارة السنوات الوزارية — Te</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:20px}
+    .card{max-width:520px;margin:auto;background:#1e293b;padding:20px;border-radius:14px}
+    label{display:block;margin-top:12px;font-size:14px;color:#cbd5e1}
+    input,button{width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #334155;font-size:15px}
+    input{background:#0f172a;color:#fff}
+    button{background:#0ea5e9;color:#082f49;font-weight:700;border:none;cursor:pointer;margin-top:16px}
+    .msg{margin-top:12px;font-size:14px;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>تحديث years.json (مستودع Te)</h2>
+    <label>GitHub Token (صلاحية Contents: Read & Write على Te)</label>
+    <input id="token" type="password" placeholder="github_pat_..." />
+    <label>أقصى سنة وزارية (maxMinisterialYear)</label>
+    <input id="maxYear" type="number" value="2027" />
+    <label>سنوات إضافية مفصولة بفاصلة (extraYears)</label>
+    <input id="extraYears" type="text" placeholder="مثال: 2028, 2029" />
+    <button id="saveBtn">رفع التحديث إلى GitHub</button>
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script>
+    const OWNER = "emad19941994";
+    const REPO = "Te";
+    const PATH = "years.json";
+    const BRANCH = "main";
+
+    const $ = id => document.getElementById(id);
+    $("token").value = localStorage.getItem("te_gh_token") || "";
+
+    function toBase64Utf8(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = "";
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      return btoa(bin);
+    }
+
+    $("saveBtn").onclick = async () => {
+      const msg = $("msg");
+      const token = $("token").value.trim();
+      if (!token) return msg.textContent = "أدخل التوكن أولاً.";
+      localStorage.setItem("te_gh_token", token);
+
+      const maxMinisterialYear = Number($("maxYear").value) || 2027;
+      const extraYears = $("extraYears").value
+        .split(",").map(s => s.trim()).filter(Boolean);
+
+      const payloadObj = { maxMinisterialYear, extraYears };
+      const content = toBase64Utf8(JSON.stringify(payloadObj, null, 2) + "\n");
+
+      msg.textContent = "جاري جلب بيانات الملف الحالية...";
+      const apiUrl = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${PATH}?ref=${BRANCH}`;
+      const headers = {
+        "Authorization": `Bearer ${token}`,
+        "Accept": "application/vnd.github+json"
+      };
+
+      const getRes = await fetch(apiUrl, { headers });
+      let sha;
+      if (getRes.ok) {
+        const data = await getRes.json();
+        sha = data.sha;
+      }
+
+      const putRes = await fetch(apiUrl, {
+        method: "PUT",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `Update years.json -> ${maxMinisterialYear}`,
+          content,
+          branch: BRANCH,
+          ...(sha ? { sha } : {})
+        })
+      });
+
+      if (!putRes.ok) {
+        const err = await putRes.text();
+        msg.textContent = "فشل الرفع:\n" + err;
+        return;
+      }
+      msg.textContent = "تم تحديث years.json بنجاح. انتظر بناء GitHub Pages.";
+    };
+  </script>
+</body>
+</html>
